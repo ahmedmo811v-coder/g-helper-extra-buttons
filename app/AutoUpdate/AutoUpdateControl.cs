@@ -1,4 +1,4 @@
-﻿using GHelper.Helpers;
+using GHelper.Helpers;
 using System.Diagnostics;
 using System.Net.Http;
 using System.Reflection;
@@ -12,7 +12,7 @@ namespace GHelper.AutoUpdate
 
         SettingsForm settings;
 
-        public string versionUrl = "https://github.com/seerge/g-helper/releases";
+        public string versionUrl = "https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases";
         public bool update = false;
 
         static long lastUpdate;
@@ -74,7 +74,7 @@ namespace GHelper.AutoUpdate
                 using (var httpClient = new HttpClient())
                 {
                     httpClient.DefaultRequestHeaders.Add("User-Agent", "G-Helper App");
-                    var json = await httpClient.GetStringAsync("https://api.github.com/repos/seerge/g-helper/releases/latest");
+                    var json = await httpClient.GetStringAsync("https://api.github.com/repos/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest");
                     var config = JsonSerializer.Deserialize<JsonElement>(json);
                     var tag = config.GetProperty("tag_name").ToString().Replace("v", "");
                     var assets = config.GetProperty("assets");
@@ -96,14 +96,14 @@ namespace GHelper.AutoUpdate
 
                     if (gitVersion.CompareTo(appVersion) > 0)
                     {
-                        versionUrl = url;
-                        update = true;
+                        versionUrl = "https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest";
+                        update = false;
                         settings.SetVersionLabel(Properties.Strings.DownloadUpdate + $": {appVersion.Major}.{appVersion.Minor}.{appVersion.Build} → {tag}", true);
 
                         string[] args = Environment.GetCommandLineArgs();
                         if (force || args.Length > 1 && args[1] == "autoupdate")
                         {
-                            AutoUpdate(url);
+                            LoadReleases();
                             return;
                         }
 
@@ -111,7 +111,7 @@ namespace GHelper.AutoUpdate
                         {
                             DialogResult dialogResult = settings.ShowMessage(Properties.Strings.DownloadUpdate + ": G-Helper " + tag + "?", "Update", MessageBoxButtons.YesNo);
                             if (dialogResult == DialogResult.Yes)
-                                AutoUpdate(url);
+                                LoadReleases();
                             else
                                 AppConfig.Set("skip_version", tag);
                         }

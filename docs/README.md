@@ -1,3 +1,17 @@
+# G-Helper Extra Buttons (custom fork)
+
+This independent GPL-3.0 fork of [G-Helper](https://github.com/seerge/g-helper) adds small, on-demand shortcuts and keeps the original hardware controls.
+
+**[Download the latest custom release](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest)** — Windows x64, .NET 10 Desktop Runtime required. The custom build is unsigned; upstream's signing service applies only to upstream releases. Releases include an executable, ZIP and SHA-256 checksums. The version label opens this fork's releases; download and replace manually rather than auto-installing an unsigned binary.
+
+## Fork changelog
+
+- **v0.295.1**: AMD Adrenalin launcher in the main settings footer, visible only when AMD Software is installed. No polling or additional background process. Built and click-tested on Windows.
+
+For later custom releases, increment the three-part AssemblyVersion, build the release, create a matching Git tag, and publish the versioned artifacts on this fork. Preserve upstream attribution and review merged upstream changes.
+
+---
+
 # G-Helper - Lightweight control tool for Asus laptops
 
 Small and lightweight Armoury Crate alternative for Asus laptops offering almost same functionality with a much smaller footprint. Works with all popular models, such as ROG Zephyrus G14, G15, G16, M16, X13, X16, Z13, DUO, TUF Series, Strix or Scar Series, ProArt, Vivobook, Zenbook, Expertbook, ROG Ally or Ally X and many more!
