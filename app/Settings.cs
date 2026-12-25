@@ -65,6 +65,7 @@ namespace GHelper
         {
 
             InitializeComponent();
+            AddAdrenalinButton();
             InitTheme(true);
 
             gpuControl = new GPUModeControl(this);
