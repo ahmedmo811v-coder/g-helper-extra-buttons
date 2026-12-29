@@ -372,3 +372,7 @@ app/*.lscache
 
 # local preview binaries
 /build/
+
+# Versioned fork release notes are source documentation.
+!docs/releases/
+!docs/releases/*.md

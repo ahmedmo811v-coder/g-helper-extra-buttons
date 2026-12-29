@@ -4,6 +4,7 @@ using GHelper.Peripherals.Keyboard;
 using GHelper.Peripherals.Keyboard.Models;
 using GHelper.Peripherals.Mouse;
 using GHelper.Peripherals.Mouse.Models;
+using GHelper.Peripherals.Mouse.Models.Daxi;
 using GHelper.USB;
 using HidSharp;
 using System.Runtime.CompilerServices;
@@ -19,6 +20,26 @@ namespace GHelper.Peripherals
         public static List<AsusMouse> ConnectedMice = new List<AsusMouse>();
         public static List<AsusKeyboard> ConnectedKeyboards = new List<AsusKeyboard>();
         public static List<AsusHeadset> ConnectedHeadsets = new List<AsusHeadset>();
+
+        internal static DaxiMouse? Daxi { get; private set; }
+
+        internal static void InitializeDaxi()
+        {
+            if (Daxi != null) return;
+            try
+            {
+                Daxi = new DaxiMouse();
+                Daxi.ConnectionChanged += DaxiConnectionChanged;
+                Daxi.RefreshDevices();
+            }
+            catch (Exception ex) { Logger.WriteLine("Daxi initialization: " + ex.Message); }
+        }
+
+        private static void DaxiConnectionChanged()
+        {
+            DeviceChanged?.Invoke(Daxi, EventArgs.Empty);
+            UpdateSettingsView();
+        }
 
         public static bool IsAuraSync { get; private set; } = AppConfig.IsAuraSync();
 
@@ -59,7 +80,7 @@ namespace GHelper.Peripherals
         {
             lock (_LOCK)
             {
-                return ConnectedMice.Count > 0;
+                return ConnectedMice.Count > 0 || Daxi?.Connected == true;
             }
         }
 
@@ -95,6 +116,7 @@ namespace GHelper.Peripherals
             lock (_LOCK)
             {
                 l.AddRange(ConnectedMice);
+                if (Daxi?.Connected == true) l.Add(Daxi);
                 l.AddRange(ConnectedKeyboards);
                 l.AddRange(ConnectedHeadsets);
             }
@@ -824,10 +846,18 @@ namespace GHelper.Peripherals
         public static void UnregisterForDeviceEvents()
         {
             HidSharp.DeviceList.Local.Changed -= Device_Changed;
+            timer.Stop();
+            if (Daxi != null)
+            {
+                Daxi.ConnectionChanged -= DaxiConnectionChanged;
+                Daxi.Dispose();
+                Daxi = null;
+            }
         }
 
         private static void Device_Changed(object? sender, HidSharp.DeviceListChangedEventArgs e)
         {
+            Daxi?.RefreshDevices();
             timer.Start();
         }
 
@@ -835,6 +865,7 @@ namespace GHelper.Peripherals
         {
             timer.Stop();
             Logger.WriteLine("HID Device Event: Checking for ASUS peripherals");
+            Daxi?.RefreshDevices();
             DetectAllAsusMice();
             DetectAllAsusKeyboards();
             DetectAllAsusHeadsets();

@@ -11,6 +11,8 @@ public static class AppConfig
     private static string configFile;
     private static string fallbackConfigFile;
 
+    public static string ConfigDirectory => Path.GetDirectoryName(configFile)!;
+
     private static Dictionary<string, object> config = new Dictionary<string, object>();
     private static System.Timers.Timer timer = new System.Timers.Timer(2000) { AutoReset = false };
     private static readonly object configLock = new();

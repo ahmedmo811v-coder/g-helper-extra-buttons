@@ -4,9 +4,39 @@ A personal, Windows-first fork of **[G-Helper](https://github.com/seerge/g-helpe
 
 This repository documents **only the additions and changes made in this fork**. All original functionality, credit, and copyright remain with the upstream project and its respective contributors. This is not an official G-Helper or ASUS release.
 
-[**Download the latest fork release**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
+[**Download GHelper.exe — v0.295.2**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.2/GHelper.exe) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.2) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
 
 ## Fork changelog
+
+### [v0.295.2](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.2) — Daxi MX Pro 1 integration
+
+Daxi Control v0.6.0 functionality is integrated into G-Helper's process. Connect the Daxi receiver or Bluetooth mouse and open **Daxi MX Pro 1** under **Peripherals**. The tray menu also has **Daxi mouse settings...**, including when the device is disconnected. More than three peripherals are accessible through **More devices...**.
+
+- Direct Daxi HID redirection, Extra / Show Desktop, wheel tilt and the side wheel use the existing Daxi protocol, independently of ASUS mouse commands. Primary left/right clicks stay native. Normal vertical scrolling is separate from side-wheel input.
+- Assign shortcuts (including single keys and modifiers), clicks, scroll, media/system actions, applications, websites or text. Presets and shortcuts save immediately; custom targets use **Apply**. **Identify Button on Mouse**, **Replace original button action**, **Test action** and reset are available.
+- Create, copy, rename, reset or delete profiles and link full `.exe` paths using a file picker or **Running...**. The mouse follows the window under the cursor, even when another app has keyboard focus. Selecting an **Editing profile** changes only the editor. Desktop, Taskbar and unlinked apps use permanent **Default**.
+- A profile can set **Windows pointer speed** from 1–20. This affects all pointing devices and is separate from hardware DPI. Pause, disconnect, lock/suspend and exit restore the previous speed, preserving changes made outside G-Helper.
+- Closing the settings window releases its UI and leaves enabled assignments running. No second executable, tray icon, service, runtime, database or plugin framework is included. Without a connected mouse, enabled fallback or active assignments, the component has no input registration, hooks or profile polling. Cursor movement is throttled and cached; an 800 ms check runs only when linked profiles need it, covering windows changing beneath a stationary cursor. Conflict checks run while the mouse editor is open and at device refresh.
+- Direct mode accepts only identified Daxi endpoints. **Use Standard Mouse Mode (all mice)** explicitly enables global mouse fallback if direct hardware is unavailable. Keyboard suppression remains disabled; imported `Key:` actions accept Daxi-origin raw input and leave ordinary keyboards native. Raw input alone cannot suppress an original standard input action. In direct mode a replacement requiring hardware takes effect after the mouse confirms the mask.
+- The editor uses G-Helper's existing controls and light/dark themes, with resizing and scrolling. Tests cover native 125% display DPI and simulated 175% DPI changes.
+
+On first use, all profiles, app links, button bindings, pointer speeds and active/paused state are imported from `%LOCALAPPDATA%\DaxiControl\`. Older `bindings.json` / `profile.json` also migrate. The original files are preserved. The new `daxi-profiles.json` lives beside G-Helper's selected `config.json`; `daxi_active` and `daxi_standard_fallback` are stored in that configuration. An existing destination is never imported again. Unreadable data is preserved and editing is blocked until it is recovered.
+
+Close standalone **Daxi Control** and **Mouse Assistant**, then select **Refresh** before enabling the integrated controls. Detection of either application keeps G-Helper's Daxi actions paused to avoid competing device writes. Mouse Assistant has an explicit **Stop Mouse Assistant** control; no competing program is stopped automatically. G-Helper retains its own startup and tray lifecycle.
+
+Build and verify with the .NET 10 SDK:
+
+```powershell
+$env:GITHUB_ACTIONS = 'true' # Skip the existing build target that closes a running G-Helper
+dotnet build app/GHelper.csproj -c Release
+dotnet run --project tests/DaxiIntegrationTests -c Release -- --output=build/daxi-tests
+dotnet run --project tests/DaxiIntegrationTests -c Release -- --output=build/daxi-tests/dark-175 --dark --simulate175
+dotnet run --project tests/AdrenalinButtonSmoke -c Release
+```
+
+The tests reuse Daxi's protocol/profile/shortcut/pointer-speed checks and add one-time import, corrupt-file preservation, independent runtime/view lifecycle, cursor-based resolution, action dispatch, light/dark layout, DPI changes and idle-resource checks. Pointer-speed tests use an in-memory controller and do not change Windows speed. Optional `--inspect-device` verifies the user's import into a temporary destination and performs read-only discovery while the standalone app provides an ownership guard. The test harness does not run G-Helper's laptop hardware/startup routines.
+
+Physical Extra/side-wheel behavior, USB/Bluetooth reconnect and whole-application CPU/RAM under real input still require live acceptance testing. The existing Z13 input dispatcher and upstream license/attribution are retained. The standalone Daxi repository and its uncommitted cursor-resolver changes remain untouched; the local resolver implementation was reused.
 
 ### [v0.295.1](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.1) — AMD Adrenalin launcher
 
@@ -32,3 +62,5 @@ This fork retains the upstream license and copyright notices. It does not claim 
 ## Release convention
 
 Each future fork release has a matching version tag, downloadable build, checksum file and a changelog entry describing **only new or changed fork-specific features**. Credit upstream fixes and contributors when integrating them; refer readers to the original project's documentation for inherited functionality.
+
+The fork's release workflow validates that the tag matches `AssemblyVersion`, builds the source, runs the isolated Daxi core checks, and publishes unsigned Windows x64 `GHelper.exe`, `GHelper.zip` and `SHA256SUMS.txt` assets. Desktop UI and physical-device checks are recorded separately; CI does not claim live hardware coverage.

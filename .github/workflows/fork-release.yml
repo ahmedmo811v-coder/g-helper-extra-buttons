@@ -1,0 +1,72 @@
+name: Fork release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'ahmedmo811v-coder/g-helper-extra-buttons'
+    runs-on: windows-2022
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate version and release notes
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content app/GHelper.csproj)).Project.PropertyGroup.AssemblyVersion
+          if ($env:RELEASE_TAG -ne "v$version") { throw "Tag does not match AssemblyVersion $version" }
+          if (-not (Test-Path "docs/releases/$env:RELEASE_TAG.md")) { throw 'Release notes are missing' }
+      - name: Build and run isolated core checks
+        shell: pwsh
+        run: |
+          dotnet build app/GHelper.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/DaxiIntegrationTests -c Release -- --core-only "--output=$env:RUNNER_TEMP/daxi-tests"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publish Windows x64 assets
+        shell: pwsh
+        run: |
+          dotnet publish app/GHelper.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o build/release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -LiteralPath build/release/GHelper.exe -DestinationPath build/release/GHelper.zip -Force
+          $lines = foreach ($name in 'GHelper.exe', 'GHelper.zip') {
+            $hash = (Get-FileHash -LiteralPath "build/release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $name"
+          }
+          $lines | Set-Content -LiteralPath build/release/SHA256SUMS.txt -Encoding ascii
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:RELEASE_TAG
+          gh release view $version --repo $env:GH_REPO *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $version build/release/GHelper.exe build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $version --repo $env:GH_REPO --title "$version - Daxi MX Pro 1 integration" --notes-file "docs/releases/$version.md"
+          } else {
+            gh release create $version build/release/GHelper.exe build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --verify-tag --title "$version - Daxi MX Pro 1 integration" --notes-file "docs/releases/$version.md"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

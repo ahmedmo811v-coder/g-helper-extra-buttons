@@ -12,6 +12,7 @@ using GHelper.Peripherals;
 using GHelper.Peripherals.Headset;
 using GHelper.Peripherals.Keyboard;
 using GHelper.Peripherals.Mouse;
+using GHelper.Peripherals.Mouse.Models.Daxi;
 using GHelper.Properties;
 using GHelper.UI;
 using GHelper.USB;
@@ -33,6 +34,7 @@ namespace GHelper
         AsusMouseSettings? mouseSettings;
         AsusKeyboardSettings? keyboardSettings;
         AsusHeadsetSettings? headsetSettings;
+        DaxiMouseSettings? daxiMouseSettings;
 
         public AniMatrixControl matrixControl;
 
@@ -945,6 +947,11 @@ namespace GHelper
             menuOverlayGameOnly.Enabled = AppConfig.IsOverlay();
             contextMenuStrip.Items.Add(menuOverlayGameOnly);
 
+            var daxiMenu = new ToolStripMenuItem("Daxi mouse settings...");
+            daxiMenu.Margin = padding;
+            daxiMenu.Click += (_, _) => ShowDaxiSettings();
+            contextMenuStrip.Items.Add(daxiMenu);
+
             var quit = new ToolStripMenuItem(Properties.Strings.Quit);
             quit.Click += ButtonQuit_Click;
             quit.Margin = padding;
@@ -1592,6 +1599,7 @@ namespace GHelper
             if (mouseSettings != null && mouseSettings.Text != "") mouseSettings.Close();
             if (keyboardSettings != null && keyboardSettings.Text != "") keyboardSettings.Close();
             if (headsetSettings != null && headsetSettings.Text != "") headsetSettings.Close();
+            daxiMouseSettings?.Close();
             MemoryHelper.TrimAfter();
         }
 
@@ -1629,6 +1637,7 @@ namespace GHelper
                    (slashForm != null && slashForm.ContainsFocus) ||
                    (handheldForm != null && handheldForm.ContainsFocus) ||
                    (overlayForm != null && overlayForm.ContainsFocus) ||
+                   (daxiMouseSettings != null && daxiMouseSettings.ContainsFocus) ||
                    this.ContainsFocus ||
                    (lostFocusCheck && Math.Abs(DateTimeOffset.Now.ToUnixTimeMilliseconds() - lastLostFocus) < 300);
         }
@@ -2145,7 +2154,9 @@ namespace GHelper
 
             List<IPeripheral> lp = VisiblePeripherals();
 
-            for (int i = 0; i < lp.Count && i < buttons.Length; ++i)
+            bool overflow = lp.Count > buttons.Length;
+            int visibleCount = overflow ? 2 : lp.Count;
+            for (int i = 0; i < visibleCount; ++i)
             {
                 IPeripheral m = lp.ElementAt(i);
                 Button b = buttons[i];
@@ -2166,7 +2177,7 @@ namespace GHelper
 
                 Image? baseIcon = m.DeviceType() switch
                 {
-                    PeripheralType.Mouse => ((AsusMouse)m).Icon(),
+                    PeripheralType.Mouse => m is AsusMouse asus ? asus.Icon() : Properties.Resources.icons8_maus_48,
                     PeripheralType.Keyboard => Properties.Resources.icons8_keyboard_48,
                     PeripheralType.Headset => Properties.Resources.icons8_headphones_48,
                     _ => null,
@@ -2200,7 +2211,14 @@ namespace GHelper
                 b.Visible = true;
             }
 
-            for (int i = lp.Count; i < buttons.Length; ++i)
+            if (overflow)
+            {
+                buttonPeripheral3.Text = "More devices...";
+                buttonPeripheral3.Image = null;
+                buttonPeripheral3.Tag = "more";
+                buttonPeripheral3.Visible = true;
+            }
+            for (int i = overflow ? 3 : lp.Count; i < buttons.Length; ++i)
             {
                 buttons[i].Visible = false;
             }
@@ -2213,7 +2231,9 @@ namespace GHelper
             int index = 0;
             if (sender == buttonPeripheral2) index = 1;
             if (sender == buttonPeripheral3) index = 2;
-            IPeripheral iph = VisiblePeripherals().ElementAt(index);
+            var peripherals = VisiblePeripherals();
+            if (index == 2 && peripherals.Count > 3) return;
+            IPeripheral? iph = peripherals.ElementAtOrDefault(index);
 
 
             if (iph is null)
@@ -2230,6 +2250,37 @@ namespace GHelper
 
         private void ButtonPeripheral_Click(object? sender, EventArgs e)
         {
+            var peripherals = VisiblePeripherals();
+            if (sender == buttonPeripheral3 && peripherals.Count > 3)
+            {
+                var menu = new CustomContextMenu();
+                foreach (var peripheral in peripherals.Skip(2))
+                {
+                    var item = menu.Items.Add(peripheral.GetDisplayName());
+                    item.Click += (_, _) => ShowPeripheralSettings(peripheral);
+                }
+                menu.Closed += (_, _) => menu.Dispose();
+                menu.Show(buttonPeripheral3, new Point(0, buttonPeripheral3.Height));
+                return;
+            }
+            int index = sender == buttonPeripheral2 ? 1 : sender == buttonPeripheral3 ? 2 : 0;
+            var selected = peripherals.ElementAtOrDefault(index);
+            if (selected != null) ShowPeripheralSettings(selected);
+        }
+
+        private void ShowDaxiSettings()
+        {
+            if (daxiMouseSettings is { IsDisposed: false }) { daxiMouseSettings.Activate(); return; }
+            if (PeripheralsProvider.Daxi is not { } mouse) return;
+            daxiMouseSettings = new DaxiMouseSettings(mouse) { TopMost = AppConfig.Is("topmost") };
+            daxiMouseSettings.FormClosed += (_, _) => daxiMouseSettings = null;
+            daxiMouseSettings.Show();
+        }
+
+        private void ShowPeripheralSettings(IPeripheral iph)
+        {
+            if (!PeripheralsProvider.IsDeviceConnected(iph)) return;
+            if (iph is DaxiMouse) { ShowDaxiSettings(); return; }
             if (mouseSettings is not null)
             {
                 mouseSettings.Close();
@@ -2247,12 +2298,6 @@ namespace GHelper
                 headsetSettings.Close();
                 return;
             }
-
-            int index = 0;
-            if (sender == buttonPeripheral2) index = 1;
-            if (sender == buttonPeripheral3) index = 2;
-
-            IPeripheral iph = VisiblePeripherals().ElementAt(index);
 
             if (iph is null)
             {

@@ -164,6 +164,8 @@ namespace GHelper
             unRegPowerNotifyEnergy = NativeMethods.RegisterPowerSettingNotification(settingsForm.Handle, PowerSettingGuid.EnergySaverStatus, NativeMethods.DEVICE_NOTIFY_WINDOW_HANDLE);
             unRegSuspendResume = NativeMethods.RegisterSuspendResumeNotification(settingsForm.Handle, NativeMethods.DEVICE_NOTIFY_WINDOW_HANDLE);
 
+            PeripheralsProvider.InitializeDaxi();
+
 
             Task task = Task.Run(() =>
             {
@@ -229,6 +231,7 @@ namespace GHelper
 
         private static void SystemEvents_SessionEnding(object sender, SessionEndingEventArgs e)
         {
+            PeripheralsProvider.Daxi?.Suspend();
             gpuControl.StandardModeFix();
             modeControl.ShutdownReset();
             BatteryControl.AutoBattery();
@@ -240,6 +243,7 @@ namespace GHelper
         {
             if (e.Reason == SessionSwitchReason.SessionLogon || e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect)
             {
+                PeripheralsProvider.Daxi?.Resume();
                 Logger.WriteLine("Session:" + e.Reason.ToString());
                 ProcessHelper.KillSmartDisplayControl();
                 bool wasLocked = Aura.sessionLock;
@@ -255,6 +259,7 @@ namespace GHelper
             }
             if (e.Reason == SessionSwitchReason.SessionLock)
             {
+                PeripheralsProvider.Daxi?.Suspend();
                 Logger.WriteLine("Session:" + e.Reason.ToString());
                 Aura.sessionLock = true;
             }
@@ -396,6 +401,7 @@ namespace GHelper
         {
             if (e.Mode == PowerModes.Suspend)
             {
+                PeripheralsProvider.Daxi?.Suspend();
                 Logger.WriteLine("Power Mode Changed:" + e.Mode.ToString());
                 gpuControl.StandardModeFix();
                 modeControl.ShutdownReset();
@@ -403,6 +409,8 @@ namespace GHelper
                 XGM.NotifyShutdown();
                 return;
             }
+
+            if (e.Mode == PowerModes.Resume) PeripheralsProvider.Daxi?.Resume();
 
             PowerLineStatus status = SystemInformation.PowerStatus.PowerLineStatus;
             if (status != lastLineStatus)
