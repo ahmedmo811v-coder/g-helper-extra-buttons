@@ -4,9 +4,29 @@ A personal, Windows-first fork of **[G-Helper](https://github.com/seerge/g-helpe
 
 This repository documents **only the additions and changes made in this fork**. All original functionality, credit, and copyright remain with the upstream project and its respective contributors. This is not an official G-Helper or ASUS release.
 
-[**Download GHelper.exe — v0.295.2**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.2/GHelper.exe) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.2) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
+[**Download GHelper.exe — v0.295.4**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.4/GHelper.exe) · [Portable ZIP](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.4/GHelper.zip) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.4) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
 
 ## Fork changelog
+
+### [v0.295.4](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.4) — Daxi settings redesign and dialog fix
+
+- Reorganized Daxi settings into compact device/profile controls above a two-column button list and action editor. Button names and assigned actions appear on the same row, with full-value tooltips and cyan selection highlighting.
+- Moved profile copy, rename, reset and delete into **More**. **Linked apps** now opens a separate dialog with application icons, full executable paths and a Remove button for each application.
+- Moved Standard Mouse Mode and connection details into **Advanced**, with diagnostics prepared on demand. All four action categories, shortcut recording, presets and custom assignments remain available.
+- Position the mouse window beside G-Helper where space permits, save its size and position, and recover saved positions after display changes. The layout supports both themes and display scaling.
+- Fixed **Linked apps** and **Advanced** opening behind the mouse window when **Always on top** was enabled. Ownership and the always-on-top state are set before the native dialog is created. Nested diagnostics and profile naming dialogs use the same setup.
+
+Profiles, saved assignments, pointer-speed restoration and hardware routing retain their existing behavior. Selecting an editing profile does not select the active mouse profile.
+
+Local UI validation covers native 125% scaling, a simulated 175% DPI change, saved window bounds, application unlinking and repeated disposal with stable USER/GDI resources. Actual modal tests verify native ownership, relative window order, enabled states and return of control with Always on top both enabled and disabled, including nested diagnostics. The original hidden-dialog failure was reproduced before the fix. Physical-device acceptance testing remains separate from these isolated checks.
+
+To check modal behavior specifically, run from an interactive Windows desktop:
+
+```powershell
+$env:GITHUB_ACTIONS = 'true'
+dotnet run --project tests/DaxiIntegrationTests -c Release -- --modal-only --output=build/modal-checks
+dotnet run --project tests/DaxiIntegrationTests -c Release -- --modal-only --dark --simulate175 --output=build/modal-checks/dark-175
+```
 
 ### [v0.295.2](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.2) — Daxi MX Pro 1 integration
 
@@ -63,4 +83,4 @@ This fork retains the upstream license and copyright notices. It does not claim 
 
 Each future fork release has a matching version tag, downloadable build, checksum file and a changelog entry describing **only new or changed fork-specific features**. Credit upstream fixes and contributors when integrating them; refer readers to the original project's documentation for inherited functionality.
 
-The fork's release workflow validates that the tag matches `AssemblyVersion`, builds the source, runs the isolated Daxi core checks, and publishes unsigned Windows x64 `GHelper.exe`, `GHelper.zip` and `SHA256SUMS.txt` assets. Desktop UI and physical-device checks are recorded separately; CI does not claim live hardware coverage.
+The fork's release workflow validates that the tag matches `AssemblyVersion`, builds the source, runs the isolated Daxi core checks, and publishes unsigned Windows x64 `GHelper.exe`, its `GHelper.dll.config` sidecar, `GHelper.zip` and `SHA256SUMS.txt` assets. The ZIP includes the executable and sidecar. Desktop UI and physical-device checks are recorded separately; CI does not claim live hardware coverage.

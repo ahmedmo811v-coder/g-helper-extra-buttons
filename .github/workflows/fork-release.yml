@@ -49,8 +49,8 @@ jobs:
         run: |
           dotnet publish app/GHelper.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o build/release --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -LiteralPath build/release/GHelper.exe -DestinationPath build/release/GHelper.zip -Force
-          $lines = foreach ($name in 'GHelper.exe', 'GHelper.zip') {
+          Compress-Archive -LiteralPath build/release/GHelper.exe,build/release/GHelper.dll.config -DestinationPath build/release/GHelper.zip -Force
+          $lines = foreach ($name in 'GHelper.exe', 'GHelper.dll.config', 'GHelper.zip') {
             $hash = (Get-FileHash -LiteralPath "build/release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $name"
           }
@@ -61,12 +61,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:RELEASE_TAG
+          $releaseTitle = (Get-Content -LiteralPath "docs/releases/$version.md" -TotalCount 1).TrimStart('#').Trim()
           gh release view $version --repo $env:GH_REPO *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $version build/release/GHelper.exe build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --clobber
+            gh release upload $version build/release/GHelper.exe build/release/GHelper.dll.config build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $version --repo $env:GH_REPO --title "$version - Daxi MX Pro 1 integration" --notes-file "docs/releases/$version.md"
+            gh release edit $version --repo $env:GH_REPO --title $releaseTitle --notes-file "docs/releases/$version.md"
           } else {
-            gh release create $version build/release/GHelper.exe build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --verify-tag --title "$version - Daxi MX Pro 1 integration" --notes-file "docs/releases/$version.md"
+            gh release create $version build/release/GHelper.exe build/release/GHelper.dll.config build/release/GHelper.zip build/release/SHA256SUMS.txt --repo $env:GH_REPO --verify-tag --title $releaseTitle --notes-file "docs/releases/$version.md"
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -87,6 +87,24 @@ internal sealed class DaxiMouse : IPeripheral, IDisposable
     internal int ViewCount => _viewCount;
     internal ushort DesiredMask => _hardware.CurrentMask;
     internal bool Running => Active && !_suspended && !ReadOnly && !StandaloneRunning && !VendorRunning && (Connected || StandardFallback);
+    // Read-only presentation data; opening settings must not perform device I/O.
+    internal string ConnectionSummary => _hardware.IsConnected ? _hardware.ConnectedTransportsSummary + " · Direct HID"
+        : Connected ? "Daxi · standard input" : "Disconnected";
+    internal string RedirectionSummary => _hardware.HasConfirmedEndpoint ? "Confirmed"
+        : _hardware.IsConnected ? "Awaiting confirmation" : "Unavailable";
+    internal string InputModeSummary => StandardFallback ? "Standard Mouse Mode"
+        : _hardware.IsConnected ? "Direct hardware" : Connected ? "Standard input" : "Disconnected";
+    internal string GetConnectionDiagnostics() => string.Join(Environment.NewLine,
+        "Connection: " + ConnectionSummary,
+        "Status: " + ConnectionStatus,
+        "Button redirection: " + RedirectionSummary,
+        $"HID endpoints: {_hardware.EndpointCount}; input endpoints: {_endpoints.Count}",
+        $"Requested mask: 0x{_hardware.CurrentMask:X4}; confirmed mask: 0x{_hardware.ConfirmedMask:X4}",
+        "Input mode: " + InputModeSummary,
+        "Input receiver: " + HasInputReceiver + "; fallback hook: " + HasFallbackHook,
+        ProfileStatus,
+        "Read-only: " + ReadOnly,
+        "Last error: " + (Error ?? "None"));
     internal string ConnectionStatus => StandaloneRunning ? "Daxi Control is running — close it, then Refresh"
         : VendorRunning ? "Mouse Assistant is running — it can overwrite mouse assignments"
         : _hardware.HasConfirmedEndpoint ? "Direct Hardware Active · " + _hardware.ConnectedTransportsSummary

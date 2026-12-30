@@ -16,6 +16,8 @@ internal static class Tests
     }
     private static T Field<T>(object instance, string name) => (T)instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance)!;
     private static void Call(object instance, string name, params object[] args) => instance.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(instance, args);
+    private static T Invoke<T>(object instance, string name, params object[] args) => (T)instance.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(instance, args)!;
+    private static IEnumerable<Control> Descendants(Control parent) => parent.Controls.Cast<Control>().SelectMany(c => new[] { c }.Concat(Descendants(c)));
     private static void Pass(string result) { Results.Add("PASS: " + result); Console.WriteLine(Results[^1]); }
 
     [STAThread]
@@ -34,12 +36,20 @@ internal static class Tests
             Application.SetHighDpiMode(args.Contains("--simulate175") ? HighDpiMode.PerMonitorV2 : HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            if (args.Contains("--modal-only"))
+            {
+                ModalDialogs(temp, args.Contains("--simulate175"));
+                File.WriteAllLines(Path.Combine(output, "modal-results.txt"), Results);
+                return 0;
+            }
             SourceChecks.Run(Path.Combine(output, "source-checks.txt"));
             Pass("Reused Daxi protocol, Extra/wheel isolation, profiles, shortcut and pointer-speed tests.");
             Migration(temp);
+            WindowPlacement();
             if (!coreOnly)
             {
                 RuntimeAndUi(temp, output, args.Contains("--dark"), args.Contains("--simulate175"));
+                ModalDialogs(temp, args.Contains("--simulate175"));
                 CursorResolver();
                 if (args.Contains("--inspect-device")) InspectDevice(temp);
             }
@@ -141,11 +151,14 @@ internal static class Tests
             Check(form.darkTheme == dark, "Theme did not follow G-Helper settings.");
             var profileCombo = Field<RComboBox>(form, "_profiles");
             Check(profileCombo.Text.Length > 0, "Editing profile name is blank.");
-            var appList = Field<ListBox>(form, "_apps");
-            var speedControl = Field<RTrackBar>(form, "_speed");
-            Check(appList.RectangleToScreen(appList.ClientRectangle).Bottom <= speedControl.PointToScreen(Point.Empty).Y,
-                "Linked apps overlap pointer speed controls.");
+            Capture(form, Path.Combine(output, "initial.png"));
+            File.WriteAllLines(Path.Combine(output, "layout.txt"), new[] { $"Form: {form.Bounds}, client {form.ClientSize}, DPI {form.DeviceDpi}" }.Concat(Descendants(form).Select(c => $"{c.GetType().Name}: {c.Text.ReplaceLineEndings(" ")} bounds {c.Bounds}, preferred {c.PreferredSize}, visible {c.Visible}")));
+            Check(Field<ListBox>(form, "_buttons").ItemHeight * 8 <= Field<ListBox>(form, "_buttons").ClientSize.Height,
+                "Supported mouse buttons require scrolling at the default size.");
+            Check(form.RectangleToScreen(form.ClientRectangle).Contains(Field<RButton>(form, "_advanced").RectangleToScreen(Field<RButton>(form, "_advanced").ClientRectangle)),
+                "Footer is clipped at the default size or after changing DPI.");
             profileCombo.SelectedIndex = 0; Application.DoEvents();
+            Check(!Field<RButton>(form, "_linkedApps").Enabled, "Default profile allows app links.");
             Check(mouse.ActiveProfile.Profile.Id == app.Id && speed == 15 && writes == writesBeforeUi, "Editing profile changed runtime profile or speed.");
             Field<RCheckBox>(form, "_replace").Checked = true;
             Call(form, "Commit", "Keyboard shortcut", "Ctrl+Shift+T");
@@ -153,6 +166,7 @@ internal static class Tests
             Call(form, "ShortcutKeyDown", Field<RTextBox>(form, "_shortcut"), new KeyEventArgs(Keys.Delete));
             Check(ProfileStore.GetDefault(mouse.Document).Bindings[0].Target == "Delete", "Delete was not recorded as shortcut.");
             profileCombo.SelectedIndex = 1; Application.DoEvents();
+            Check(Field<RButton>(form, "_linkedApps").Enabled, "Linked apps unavailable for the editing app profile.");
             var presets = Field<Dictionary<string, RButton>>(form, "_presets");
             presets["Copy"].PerformClick(); Application.DoEvents();
             Check(mouse.ActiveProfile.Profile.Bindings.Any(b => b.Action == "Copy"), "Preset did not save instantly.");
@@ -166,25 +180,32 @@ internal static class Tests
                 Check(mouse.ActiveProfile.Profile.Bindings.Any(b => b.Action == action), "Action not supported in merged UI: " + action);
             }
             Call(form, "Commit", "Keyboard shortcut", "Ctrl+C");
+            Dialogs(form, mouse, app.Id, output, dark);
+            mouse.SetIdentifying(true);
+            mouse.SimulateInput("Hw:0400", true); mouse.SimulateInput("Hw:0400", false); Application.DoEvents();
+            Check(Field<string>(form, "_token") == "Hw:0400", "Identifying the physical Extra button selected the wrong row/editor.");
+            mouse.SetIdentifying(false);
+            Field<ListBox>(form, "_buttons").SelectedIndex = 0; Application.DoEvents();
             for (int tab = 0; tab < 4; tab++)
             {
                 Call(form, "ShowTab", tab); Application.DoEvents();
+                if (tab == 0)
+                {
+                    var page = Field<Panel[]>(form, "_pages")[0];
+                    var last = Field<Dictionary<string, RButton>>(form, "_presets")["Disable button"];
+                    Check(page.RectangleToScreen(page.ClientRectangle).Contains(last.RectangleToScreen(last.ClientRectangle)), "Shortcut grid clipped at default size.");
+                }
                 var imagePath = Path.Combine(output, $"{(dark ? "dark" : "light")}-tab-{tab}.png");
-                using var image = new Bitmap(form.Width, form.Height);
-                using (var graphics = Graphics.FromImage(image)) graphics.CopyFromScreen(form.Location, Point.Empty, image.Size);
-                image.Save(imagePath);
+                Capture(form, imagePath);
             }
             form.Size = form.MinimumSize; Application.DoEvents();
-            using (var image = new Bitmap(form.Width, form.Height))
-            {
-                using (var graphics = Graphics.FromImage(image)) graphics.CopyFromScreen(form.Location, Point.Empty, image.Size);
-                image.Save(Path.Combine(output, $"{(dark ? "dark" : "light")}-minimum.png"));
-            }
+            Capture(form, Path.Combine(output, $"{(dark ? "dark" : "light")}-minimum.png"));
             Check(Field<RComboBox>(form, "_profiles").Width > 0 && Field<RTextBox>(form, "_target").Width > 0, "Layout collapsed.");
             Check(mouse.ViewCount == 1, "View subscription missing.");
             form.Close(); Application.DoEvents();
         }
         Check(mouse.ViewCount == 0 && speed == 15 && mouse.Running, "Closing settings stopped runtime or leaked view.");
+        PlacementWithHost(mouse);
         using var process = Process.GetCurrentProcess();
         CycleViews(mouse, 12);
         CollectUi(); process.Refresh();
@@ -225,6 +246,157 @@ internal static class Tests
         IdleMeasurement(temp, output);
     }
 
+    private static void WindowPlacement()
+    {
+        var area = new Rectangle(0, 0, 2560, 1400);
+        var host = new Rectangle(1900, 250, 550, 800);
+        var desired = new Size(1100, 750); var minimum = new Size(800, 580);
+        var left = DaxiMouseSettings.PlaceWindow(desired, minimum, host, [area], 14);
+        Check(left.Right == host.Left - 14 && area.Contains(left), "Window does not open to the left with the required gap.");
+        var rightHost = new Rectangle(0, 100, 550, 800);
+        var right = DaxiMouseSettings.PlaceWindow(desired, minimum, rightHost, [area], 14);
+        Check(right.Left == rightHost.Right + 14 && area.Contains(right), "Right-hand fallback overlaps the host.");
+        var cramped = new Rectangle(0, 0, 900, 700);
+        var external = new Rectangle(-1920, 0, 1920, 1080);
+        var alternate = DaxiMouseSettings.PlaceWindow(desired, minimum, new Rectangle(250, 50, 550, 600), [cramped, external], 24);
+        Check(external.Contains(alternate), "Available second monitor was not used.");
+        var saved = new Rectangle(100, 120, 950, 680);
+        Check(DaxiMouseSettings.PlaceWindow(desired, minimum, host, [area], 14, saved) == saved, "Valid saved bounds were not restored.");
+        var unplugged = DaxiMouseSettings.PlaceWindow(desired, minimum, host, [area], 14, new Rectangle(-1900, 0, 1100, 750));
+        Check(area.Contains(unplugged) && !unplugged.IntersectsWith(host), "Off-screen saved position was not recovered.");
+        var tiny = new Rectangle(0, 0, 640, 460);
+        Check(tiny.Contains(DaxiMouseSettings.PlaceWindow(desired, minimum, null, [tiny], 14)), "Small screen loses access to the window.");
+        Pass("Window placement: left/right, monitor fallback, saved bounds, unplugged display and small working area.");
+    }
+
+    private static void Dialogs(DaxiMouseSettings form, DaxiMouse mouse, string profileId, string output, bool dark)
+    {
+        var bounds = form.Bounds;
+        string token = Field<string>(form, "_token");
+        ushort mask = mouse.DesiredMask;
+        using (var advanced = Invoke<RForm>(form, "CreateAdvancedDialog"))
+        {
+            advanced.Show(form); Application.DoEvents();
+            if (form.DeviceDpi == 168) ChangeDpi(advanced, 168);
+            Check(form.Bounds == bounds && mouse.DesiredMask == mask, "Advanced resized the main form or touched hardware routing.");
+            Check(Descendants(advanced).OfType<RCheckBox>().Single().Checked == mouse.StandardFallback, "Advanced shows the wrong fallback mode.");
+            Check(Descendants(advanced).OfType<Label>().Any(l => l.Text == "Button redirection: " + mouse.RedirectionSummary), "Advanced fabricated connection confirmation.");
+            Capture(advanced, Path.Combine(output, (dark ? "dark" : "light") + "-advanced.png"));
+            advanced.Close();
+        }
+        mouse.SaveDocument(ProfileStore.LinkApp(mouse.Document, profileId, @"C:\Apps\removable.exe", false));
+        using (var linked = Invoke<RForm>(form, "CreateLinkedAppsDialog"))
+        {
+            linked.Show(form); Application.DoEvents();
+            if (form.DeviceDpi == 168) ChangeDpi(linked, 168);
+            Check(form.Bounds == bounds && Field<string>(form, "_token") == token, "Linked apps changed the editor context or bounds.");
+            Check(Descendants(linked).OfType<Label>().Any(l => l.Text == @"C:\Apps\editor.exe"), "Linked apps lost the full executable path.");
+            var remove = Descendants(linked).OfType<RButton>().Single(b => b.AccessibleName == "Remove removable");
+            remove.PerformClick(); Application.DoEvents();
+            Check(!ProfileStore.GetByIdOrDefault(mouse.Document, profileId).LinkedApps.Contains(@"C:\Apps\removable.exe"), "Per-row Remove did not persist to the editing profile.");
+            Check(mouse.ActiveProfile.Profile.Id == profileId, "Linked apps switched the active profile merely by editing links.");
+            Capture(linked, Path.Combine(output, (dark ? "dark" : "light") + "-linked-apps.png"));
+            linked.Close();
+        }
+        Check(form.Bounds == bounds && Field<string>(form, "_token") == token && Field<string>(form, "_editingId") == profileId, "Dialogs did not preserve editing context.");
+        Pass("Advanced and Linked apps preserve bounds, hardware state and editing context; per-app removal persists.");
+    }
+
+    private static void Capture(Form form, string path)
+    {
+        using var image = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+        image.Save(path);
+    }
+
+    private static void ModalDialogs(string temp, bool simulate175)
+    {
+        using var mouse = new DaxiMouse(Path.Combine(temp, "modal.json"), Path.Combine(temp, "none"),
+            new PointerSpeedController(() => 10, _ => throw new Exception("Dialog test changed pointer speed.")), testMode: true);
+        var created = ProfileStore.CreateProfile(mouse.Document, "Modal test", null);
+        mouse.SaveDocument(created.Document);
+        foreach (bool topMost in new[] { false, true })
+        {
+            using var form = new DaxiMouseSettings(mouse) { TopMost = topMost };
+            form.Show(); Application.DoEvents();
+            if (simulate175) ChangeDpi(form, 168);
+            Field<RComboBox>(form, "_profiles").SelectedIndex = 1;
+            var bounds = form.Bounds;
+            ExerciseModal(form, Field<RButton>(form, "_linkedApps"), "Linked apps");
+            ExerciseModal(form, Field<RButton>(form, "_advanced"), "Advanced settings", advanced =>
+                ExerciseModal(advanced, Descendants(advanced).OfType<RButton>().Single(b => b.Text == "Diagnostics..."), "Daxi diagnostics"));
+            Check(form.Enabled && form.Bounds == bounds && form.TopMost == topMost, "Closing a modal did not restore the mouse window.");
+            Check(mouse.ViewCount == 1 && !mouse.HasInputReceiver && !mouse.HasFallbackHook, "Modal dialogs changed runtime resources.");
+            form.Close(); Application.DoEvents();
+            Pass($"Actual modal dialogs stay above their owners and close through Done (always on top: {topMost}).");
+        }
+    }
+
+    private static void ExerciseModal(Form owner, RButton open, string title, Action<Form>? inspect = null)
+    {
+        Exception? failure = null;
+        bool observed = false;
+        using var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Visible && f.Text == title);
+            if (dialog == null) return;
+            timer.Stop(); observed = true;
+            try
+            {
+                bool nativeTopMost = (GetWindowLongPtrW(dialog.Handle, -20).ToInt64() & 8) != 0;
+                Console.WriteLine($"Modal {title}: owner topmost={owner.TopMost}, child topmost={dialog.TopMost}, native child topmost={nativeTopMost}, above owner={IsAbove(dialog.Handle, owner.Handle)}");
+                Check(dialog.Modal && !IsWindowEnabled(owner.Handle) && IsWindowEnabled(dialog.Handle), title + " is not an interactive modal.");
+                Check(dialog.Owner == owner && GetWindow(dialog.Handle, 4) == owner.Handle, title + " has the wrong managed/native owner.");
+                Check(IsAbove(dialog.Handle, owner.Handle), title + " is hidden behind its disabled owner.");
+                Check(dialog.TopMost == owner.TopMost && nativeTopMost == owner.TopMost, title + " does not inherit its owner's always-on-top state.");
+                inspect?.Invoke(dialog);
+                Descendants(dialog).OfType<RButton>().Single(b => b.Text == "Done").PerformClick();
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { if (!dialog.IsDisposed && dialog.Visible) dialog.Close(); }
+        };
+        timer.Start();
+        open.PerformClick();
+        timer.Stop();
+        if (failure != null) throw new Exception(title + " modal regression.", failure);
+        Check(observed && IsWindowEnabled(owner.Handle), title + " did not open and return control to its owner.");
+    }
+
+    private static bool IsAbove(IntPtr window, IntPtr owner)
+    {
+        for (IntPtr previous = GetWindow(owner, 3); previous != IntPtr.Zero; previous = GetWindow(previous, 3))
+            if (previous == window) return true;
+        return false;
+    }
+
+    private static void PlacementWithHost(DaxiMouse mouse)
+    {
+        string previous = AppConfig.GetString("daxi_window_bounds") ?? "";
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        using var host = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(area.Right - 390, area.Top + 60, 360, 530) };
+        try
+        {
+            AppConfig.Set("daxi_window_bounds", ""); host.Show(); Application.DoEvents();
+            Rectangle saved;
+            using (var view = new DaxiMouseSettings(mouse, host))
+            {
+                view.Show(); Application.DoEvents();
+                Check(view.Right <= host.Left - (int)Math.Round(14 * view.DeviceDpi / 96d) && area.Contains(view.Bounds), "Native settings placement overlaps G-Helper or leaves the working area.");
+                view.Width -= 20; view.Height -= 20; view.Top += 10; Application.DoEvents();
+                saved = view.Bounds; view.Close();
+            }
+            using (var reopened = new DaxiMouseSettings(mouse, host))
+            {
+                reopened.Show(); Application.DoEvents();
+                Check(reopened.Bounds == saved, "Last chosen size/position were not restored on reopening.");
+                reopened.Close();
+            }
+            Pass("Native adjacent-window placement and saved size/position survive close/reopen.");
+        }
+        finally { host.Close(); AppConfig.Set("daxi_window_bounds", previous); }
+    }
+
     private static void IdleMeasurement(string temp, string output)
     {
         using var process = Process.GetCurrentProcess();
@@ -262,6 +434,8 @@ internal static class Tests
         {
             using var view = new DaxiMouseSettings(mouse);
             references.Add(new WeakReference(view));
+            using (var advanced = Invoke<RForm>(view, "CreateAdvancedDialog")) { references.Add(new WeakReference(advanced)); _ = advanced.Handle; }
+            using (var linked = Invoke<RForm>(view, "CreateLinkedAppsDialog")) { references.Add(new WeakReference(linked)); _ = linked.Handle; }
             _ = view.Handle; view.Close();
         }
         return references;
@@ -270,6 +444,9 @@ internal static class Tests
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern int GetGuiResources(IntPtr process, int flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtrW(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern IntPtr SendMessageW(IntPtr hwnd, int msg, IntPtr wparam, ref NativeRect rect);
@@ -285,19 +462,25 @@ internal static class Tests
     }
     private static void CursorResolver()
     {
-        Point previous = Cursor.Position;
-        using var one = new Form { Text = "Profile resolver test A", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(60, 70, 280, 150) };
-        using var two = new Form { Text = "Profile resolver test B", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(390, 70, 280, 150) };
+        using var one = new Form { Text = "Profile resolver test A", TopMost = true, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(60, 70, 280, 150) };
+        using var two = new Form { Text = "Profile resolver test B", TopMost = true, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(390, 70, 280, 150) };
         try
         {
             one.Show(); two.Show(); two.Activate(); Application.DoEvents();
             var point = one.PointToScreen(new Point(35, 40));
-            SetCursorPos(point.X, point.Y); Application.DoEvents();
-            var resolved = CursorAppResolver.ResolveAtCurrentCursor();
+            // Resolve a fixed point so real mouse movement during an interactive
+            // test run cannot move the target to another application.
+            var ready = Stopwatch.StartNew();
+            var resolved = CursorAppResolver.ResolveAtPoint(point);
+            while (resolved.RootWindow != one.Handle && ready.ElapsedMilliseconds < 1000)
+            {
+                Application.DoEvents(); Thread.Sleep(10);
+                resolved = CursorAppResolver.ResolveAtPoint(point);
+            }
             Check(resolved.RootWindow == one.Handle && resolved.ExePath?.EndsWith("DaxiIntegrationTests.exe", StringComparison.OrdinalIgnoreCase) == true, "Resolver followed foreground instead of cursor.");
-            Pass("Native cursor resolver follows a non-focused window and preserves the local resolver implementation.");
+            Pass("Native point resolver follows a non-focused window and preserves the local resolver implementation.");
         }
-        finally { SetCursorPos(previous.X, previous.Y); one.Close(); two.Close(); }
+        finally { one.Close(); two.Close(); }
     }
 
     private static void InspectDevice(string temp)

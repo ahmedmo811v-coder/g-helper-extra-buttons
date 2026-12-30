@@ -2272,7 +2272,7 @@ namespace GHelper
         {
             if (daxiMouseSettings is { IsDisposed: false }) { daxiMouseSettings.Activate(); return; }
             if (PeripheralsProvider.Daxi is not { } mouse) return;
-            daxiMouseSettings = new DaxiMouseSettings(mouse) { TopMost = AppConfig.Is("topmost") };
+            daxiMouseSettings = new DaxiMouseSettings(mouse, this) { TopMost = AppConfig.Is("topmost") };
             daxiMouseSettings.FormClosed += (_, _) => daxiMouseSettings = null;
             daxiMouseSettings.Show();
         }
