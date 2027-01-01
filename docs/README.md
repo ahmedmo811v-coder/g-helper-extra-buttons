@@ -10,7 +10,7 @@ This repository documents **only the additions and changes made in this fork**. 
   </a>
   <br />
   <br />
-  <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest">
+  <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest/download/GHelper.exe">
     <img src="Download.png" alt="Download Latest Release" width="240" />
   </a>
   <br />
