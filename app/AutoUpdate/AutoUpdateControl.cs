@@ -12,7 +12,7 @@ namespace GHelper.AutoUpdate
 
         SettingsForm settings;
 
-        public string versionUrl = "https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases";
+        public string versionUrl = "https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest";
         public bool update = false;
 
         static long lastUpdate;
