@@ -4,7 +4,26 @@ A personal, Windows-first fork of **[G-Helper](https://github.com/seerge/g-helpe
 
 This repository documents **only the additions and changes made in this fork**. All original functionality, credit, and copyright remain with the upstream project and its respective contributors. This is not an official G-Helper or ASUS release.
 
-[**Download GHelper.exe — v0.295.5**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.5/GHelper.exe) · [Portable ZIP](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.5/GHelper.zip) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.5) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
+<p align="center">
+  <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ahmedmo811v-coder/g-helper-extra-buttons?label=Latest%20Version&style=for-the-badge&color=2ea44f" alt="Latest Version" />
+  </a>
+  <br />
+  <br />
+  <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest">
+    <img src="Download.png" alt="Download Latest Release" width="240" />
+  </a>
+  <br />
+  <strong>
+    <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest/download/GHelper.exe">Direct GHelper.exe</a>
+    ·
+    <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest/download/GHelper.zip">Portable GHelper.zip</a>
+    ·
+    <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.5">Release notes &amp; checksums</a>
+    ·
+    <a href="https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases">All releases</a>
+  </strong>
+</p>
 
 ## Fork changelog
 
