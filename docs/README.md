@@ -4,9 +4,16 @@ A personal, Windows-first fork of **[G-Helper](https://github.com/seerge/g-helpe
 
 This repository documents **only the additions and changes made in this fork**. All original functionality, credit, and copyright remain with the upstream project and its respective contributors. This is not an official G-Helper or ASUS release.
 
-[**Download GHelper.exe — v0.295.4**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.4/GHelper.exe) · [Portable ZIP](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.4/GHelper.zip) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.4) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
+[**Download GHelper.exe — v0.295.5**](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.5/GHelper.exe) · [Portable ZIP](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/download/v0.295.5/GHelper.zip) · [Release notes and checksums](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.5) · [All fork releases](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases)
 
 ## Fork changelog
+
+### [v0.295.5](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.5) — Fix Daxi app-linking freeze, menu crash and restore one-click updates
+
+- Fixed an application hang when opening the file picker via **+ Add .exe...** (**Linked apps**) or **Browse...** (**App / URL / Text**). Because `Program.Main` runs on an MTA thread, file pickers in Daxi settings now run on a dedicated STA thread (with a local owner inheriting always-on-top state) via `PickFileAsync`, keeping the UI thread responsive.
+- Fixed an unhandled `ObjectDisposedException` when clicking items in or closing `CustomContextMenu` (**Running apps...**, **More ⋯**, and main-window **More devices...**) by deferring menu disposal with `BeginInvoke` instead of disposing synchronously inside `Closed`.
+- Restored upstream G-Helper's one-click self-update on the footer version/update link (and update prompt), targeting this fork's GitHub releases (`GHelper.zip`) and waiting on the exiting process ID before extracting and relaunching `GHelper.exe`.
+- Added regression tests covering deferred menu disposal and invoking `PickFileAsync` from an MTA thread.
 
 ### [v0.295.4](https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/tag/v0.295.4) — Daxi settings redesign and dialog fix
 
@@ -63,7 +70,7 @@ Physical Extra/side-wheel behavior, USB/Bluetooth reconnect and whole-applicatio
 - Added an **AMD Adrenalin** button above the main window's footer controls.
 - The button appears only when AMD Software is installed and opens the existing application on demand.
 - No additional background process or continuous polling.
-- Version checks now point to this fork; downloads and installation remain manual.
+- Version checks point to this fork; v0.295.5 restores one-click self-updates from the footer version/update link.
 
 ## Requirements
 

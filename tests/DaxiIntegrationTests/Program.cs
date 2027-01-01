@@ -48,6 +48,7 @@ internal static class Tests
             WindowPlacement();
             if (!coreOnly)
             {
+                MenuDisposeAndMtaPicker();
                 RuntimeAndUi(temp, output, args.Contains("--dark"), args.Contains("--simulate175"));
                 ModalDialogs(temp, args.Contains("--simulate175"));
                 CursorResolver();
@@ -481,6 +482,89 @@ internal static class Tests
             Pass("Native point resolver follows a non-focused window and preserves the local resolver implementation.");
         }
         finally { one.Close(); two.Close(); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowW(string? className, string? windowName);
+    [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+    private static void MenuDisposeAndMtaPicker()
+    {
+        // 1. Clicking a CustomContextMenu item must run its handler and dispose later without ObjectDisposedException.
+        using (var owner = new Form { StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(40, 40, 300, 200) })
+        {
+            var anchor = new Button { Text = "Running apps..." };
+            owner.Controls.Add(anchor);
+            owner.Show(); Application.DoEvents();
+            bool clicked = false;
+            var menu = new CustomContextMenu();
+            menu.Items.Add("notepad.exe").Click += (_, _) => clicked = true;
+            DaxiMouseSettings.DisposeOnClose(menu);
+            menu.Show(anchor, new Point(0, anchor.Height));
+            menu.Items[0].PerformClick();
+            Application.DoEvents();
+            Check(clicked, "Menu item click handler did not run.");
+            Check(menu.IsDisposed, "Menu was not disposed after closing.");
+
+            // Closing without clicking must also dispose cleanly without crashing ModalMenuFilter.
+            var menu2 = new CustomContextMenu();
+            menu2.Items.Add("app.exe");
+            DaxiMouseSettings.DisposeOnClose(menu2);
+            menu2.Show(anchor, new Point(0, anchor.Height));
+            Application.DoEvents();
+            menu2.Close();
+            Application.DoEvents();
+            Check(menu2.IsDisposed, "Menu closed programmatically was not disposed.");
+            owner.Close();
+        }
+
+        // 2. Match GHelper.Program.Main (MTA UI thread) and confirm PickFileAsync opens/closes OpenFileDialog without hanging.
+        Exception? mtaFailure = null;
+        var mta = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                using var owner = new Form { Text = "MTA Picker Owner", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(40, 40, 300, 200) };
+                owner.Show();
+                Application.DoEvents();
+                Check(Thread.CurrentThread.GetApartmentState() == ApartmentState.MTA, "MTA test thread was not MTA.");
+                var pickTask = DaxiMouseSettings.PickFileAsync(owner, "Applications (*.exe)|*.exe");
+                Check(!owner.Enabled, "Owner was not disabled while file picker is open.");
+                var deadline = Stopwatch.StartNew();
+                bool closed = false;
+                uint selfPid = (uint)Environment.ProcessId;
+                while (!pickTask.IsCompleted && deadline.ElapsedMilliseconds < 10000)
+                {
+                    Application.DoEvents();
+                    if (!closed)
+                    {
+                        IntPtr dialogHwnd = FindWindowW("#32770", "Open");
+                        if (dialogHwnd != IntPtr.Zero)
+                        {
+                            GetWindowThreadProcessId(dialogHwnd, out uint pid);
+                            if (pid == selfPid)
+                            {
+                                PostMessageW(dialogHwnd, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+                                closed = true;
+                            }
+                        }
+                    }
+                    Thread.Sleep(25);
+                }
+                Check(closed && pickTask.IsCompleted, "OpenFileDialog did not open and close promptly from an MTA thread.");
+                Check(pickTask.GetAwaiter().GetResult() == null, "Cancelled file picker did not return null.");
+                Check(owner.Enabled, "Owner was not re-enabled after cancelling file picker.");
+                owner.Close();
+            }
+            catch (Exception ex) { mtaFailure = ex; }
+        });
+        mta.SetApartmentState(ApartmentState.MTA);
+        mta.Start();
+        mta.Join();
+        if (mtaFailure != null) throw new Exception("MTA file picker regression.", mtaFailure);
+
+        Pass("CustomContextMenu deferred disposal and MTA-safe STA OpenFileDialog helper.");
     }
 
     private static void InspectDevice(string temp)

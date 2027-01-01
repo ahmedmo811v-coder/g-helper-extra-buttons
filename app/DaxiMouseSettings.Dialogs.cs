@@ -34,8 +34,64 @@ internal sealed partial class DaxiMouseSettings
             if (MessageBox.Show(this, $"Delete '{Editing.Name}' and its app links?", "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 _mouse.SaveDocument(ProfileStore.DeleteProfile(_mouse.Document, Editing.Id));
         });
-        menu.Closed += (_, _) => menu.Dispose();
+        DisposeOnClose(menu);
         menu.Show(_more, new Point(0, _more.Height));
+    }
+
+    internal static void DisposeOnClose(ToolStripDropDown menu)
+    {
+        menu.Closed += (_, _) =>
+        {
+            if (menu.IsDisposed) return;
+            if (menu.IsHandleCreated)
+                menu.BeginInvoke(() => { if (!menu.IsDisposed) menu.Dispose(); });
+            else
+                menu.Dispose();
+        };
+    }
+
+    // GHelper.Program.Main runs on an MTA thread; OpenFileDialog hangs unless hosted on an STA thread.
+    internal static async Task<string?> PickFileAsync(Form owner, string filter)
+    {
+        bool topMost = owner.TopMost;
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var pickerOwner = new Form
+                {
+                    TopMost = topMost,
+                    ShowInTaskbar = false,
+                    FormBorderStyle = FormBorderStyle.None,
+                    StartPosition = FormStartPosition.Manual,
+                    Location = new Point(-32000, -32000),
+                    Size = new Size(1, 1),
+                    Opacity = 0
+                };
+                pickerOwner.Show();
+                using var picker = new OpenFileDialog { Filter = filter, CheckFileExists = true };
+                tcs.TrySetResult(picker.ShowDialog(pickerOwner) == DialogResult.OK ? picker.FileName : null);
+            }
+            catch (Exception ex) { tcs.TrySetException(ex); }
+        })
+        {
+            IsBackground = true
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        bool wasEnabled = owner.Enabled;
+        if (wasEnabled) owner.Enabled = false;
+        try { return await tcs.Task; }
+        finally
+        {
+            if (!owner.IsDisposed)
+            {
+                if (wasEnabled) owner.Enabled = true;
+                owner.Activate();
+            }
+        }
     }
 
     private RForm Dialog(string title, Size size, Form? owner = null)
@@ -202,10 +258,26 @@ internal sealed partial class DaxiMouseSettings
             finally { rows.ResumeLayout(true); }
             ControlHelper.Adjust(dialog);
         }
-        add.Click += (_, _) =>
+        bool picking = false;
+        add.Click += async (_, _) =>
         {
-            using var picker = new OpenFileDialog { Filter = "Applications (*.exe)|*.exe", CheckFileExists = true };
-            if (picker.ShowDialog(dialog) == DialogResult.OK) Link(picker.FileName);
+            if (picking) return;
+            picking = true;
+            try
+            {
+                string? file = await PickFileAsync(dialog, "Applications (*.exe)|*.exe");
+                if (!dialog.IsDisposed && file != null) Link(file);
+            }
+            catch (Exception ex)
+            {
+                if (!dialog.IsDisposed)
+                {
+                    error.Text = ex.Message;
+                    error.MaximumSize = new Size(dialog.ClientSize.Width - 40, 0);
+                    error.Visible = true;
+                }
+            }
+            finally { picking = false; }
         };
         running.Click += (_, _) =>
         {
@@ -216,7 +288,7 @@ internal sealed partial class DaxiMouseSettings
                 entry.Click += (_, _) => Link(path);
             }
             if (menu.Items.Count == 0) menu.Items.Add("No windowed applications found").Enabled = false;
-            menu.Closed += (_, _) => menu.Dispose(); menu.Show(running, new Point(0, running.Height));
+            DisposeOnClose(menu); menu.Show(running, new Point(0, running.Height));
         };
         _mouse.Changed += Refresh;
         dialog.Disposed += (_, _) => { _mouse.Changed -= Refresh; tips.Dispose(); nameFont.Dispose(); pathFont.Dispose(); };

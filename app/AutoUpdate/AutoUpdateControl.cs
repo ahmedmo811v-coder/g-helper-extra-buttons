@@ -96,14 +96,14 @@ namespace GHelper.AutoUpdate
 
                     if (gitVersion.CompareTo(appVersion) > 0)
                     {
-                        versionUrl = "https://github.com/ahmedmo811v-coder/g-helper-extra-buttons/releases/latest";
-                        update = false;
+                        versionUrl = url;
+                        update = true;
                         settings.SetVersionLabel(Properties.Strings.DownloadUpdate + $": {appVersion.Major}.{appVersion.Minor}.{appVersion.Build} → {tag}", true);
 
                         string[] args = Environment.GetCommandLineArgs();
                         if (force || args.Length > 1 && args[1] == "autoupdate")
                         {
-                            LoadReleases();
+                            AutoUpdate(url);
                             return;
                         }
 
@@ -111,7 +111,7 @@ namespace GHelper.AutoUpdate
                         {
                             DialogResult dialogResult = settings.ShowMessage(Properties.Strings.DownloadUpdate + ": G-Helper " + tag + "?", "Update", MessageBoxButtons.YesNo);
                             if (dialogResult == DialogResult.Yes)
-                                LoadReleases();
+                                AutoUpdate(url);
                             else
                                 AppConfig.Set("skip_version", tag);
                         }
@@ -177,7 +177,7 @@ namespace GHelper.AutoUpdate
                     return;
                 }
 
-                string command = $"$ErrorActionPreference = \"Stop\"; Set-Location -Path '{EscapeString(exeDir)}'; Wait-Process -Name \"GHelper\"; Expand-Archive \"{zipName}\" -DestinationPath . -Force; Remove-Item \"{zipName}\" -Force; \".\\{exeName}\"; ";
+                string command = $"$ErrorActionPreference = \"Stop\"; Set-Location -Path '{EscapeString(exeDir)}'; Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; Expand-Archive \"{zipName}\" -DestinationPath . -Force; Remove-Item \"{zipName}\" -Force; \".\\{exeName}\"; ";
                 Logger.WriteLine(command);
 
                 try

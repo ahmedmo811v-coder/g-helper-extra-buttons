@@ -1,4 +1,4 @@
-﻿using GHelper.Ally;
+using GHelper.Ally;
 using GHelper.AnimeMatrix;
 using GHelper.AutoUpdate;
 using GHelper.Battery;
@@ -2259,7 +2259,7 @@ namespace GHelper
                     var item = menu.Items.Add(peripheral.GetDisplayName());
                     item.Click += (_, _) => ShowPeripheralSettings(peripheral);
                 }
-                menu.Closed += (_, _) => menu.Dispose();
+                DaxiMouseSettings.DisposeOnClose(menu);
                 menu.Show(buttonPeripheral3, new Point(0, buttonPeripheral3.Height));
                 return;
             }

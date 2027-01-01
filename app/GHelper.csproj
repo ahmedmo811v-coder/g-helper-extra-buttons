@@ -19,8 +19,8 @@
     <OutputPath>bin\x64\$(Configuration)\</OutputPath>
     <IntermediateOutputPath>obj\x64\$(Configuration)\</IntermediateOutputPath>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
-    <AssemblyVersion>0.295.4</AssemblyVersion>
-    <Version>0.295.4</Version>
+    <AssemblyVersion>0.295.5</AssemblyVersion>
+    <Version>0.295.5</Version>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
 

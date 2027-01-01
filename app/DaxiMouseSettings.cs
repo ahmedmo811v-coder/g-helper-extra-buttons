@@ -272,10 +272,17 @@ internal sealed partial class DaxiMouseSettings : RForm
         {
             _mouse.SaveDocument(ProfileStore.UpdateBindings(_mouse.Document, Editing.Id, Editing.Bindings.Where(b => DaxiMouse.NormalizeToken(b.Trigger) != _token).ToList()));
         });
-        _browse.Click += (_, _) =>
+        _browse.Click += async (_, _) =>
         {
-            using var dialog = new OpenFileDialog { CheckFileExists = true, Filter = "Files|*.*" };
-            if (dialog.ShowDialog(this) == DialogResult.OK) _target.Text = dialog.FileName;
+            if (!_browse.Enabled) return;
+            _browse.Enabled = false;
+            try
+            {
+                string? file = await PickFileAsync(this, "Files|*.*");
+                if (!IsDisposed && file != null) _target.Text = file;
+            }
+            catch (Exception ex) { SetMessage(ex.Message); }
+            finally { if (!IsDisposed) _browse.Enabled = true; }
         };
         _customAction.SelectedIndexChanged += (_, _) => ConfigureTarget();
         _target.TextChanged += (_, _) => UpdateApplyState();
